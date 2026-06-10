@@ -42,6 +42,95 @@ if 'earth_model' not in st.session_state:
 if 'orbital_mechanics' not in st.session_state:
     st.session_state.orbital_mechanics = OrbitalMechanics()
 
+
+# ============ HELPER FUNCTIONS (Define before use) ============
+@st.cache_data
+def create_orbit_visualization(lat, lon, alt, target_alt_m, inclination):
+    """Create 3D visualization of Earth and orbit using Plotly."""
+    
+    # Earth surface
+    u = np.linspace(0, 2 * np.pi, 50)
+    v = np.linspace(0, np.pi, 25)
+    
+    earth_radius = EarthModel.EARTH_RADIUS
+    x_earth = earth_radius * np.outer(np.cos(u), np.sin(v))
+    y_earth = earth_radius * np.outer(np.sin(u), np.sin(v))
+    z_earth = earth_radius * np.outer(np.ones(np.size(u)), np.cos(v))
+    
+    fig = go.Figure()
+    
+    # Add Earth surface
+    fig.add_surface(
+        x=x_earth, y=y_earth, z=z_earth,
+        colorscale='Blues',
+        showscale=False,
+        opacity=0.7,
+        name='Earth'
+    )
+    
+    # Add target orbit
+    orbit_radius = earth_radius + target_alt_m
+    inclination_rad = np.radians(inclination)
+    
+    true_anomalies = np.linspace(0, 2*np.pi, 360)
+    orbit_points = []
+    
+    for nu in true_anomalies:
+        x_orb = orbit_radius * np.cos(nu)
+        y_orb = orbit_radius * np.sin(nu) * np.cos(inclination_rad)
+        z_orb = orbit_radius * np.sin(nu) * np.sin(inclination_rad)
+        orbit_points.append([x_orb, y_orb, z_orb])
+    
+    orbit_points = np.array(orbit_points)
+    
+    fig.add_scatter3d(
+        x=orbit_points[:, 0],
+        y=orbit_points[:, 1],
+        z=orbit_points[:, 2],
+        mode='lines',
+        name='Target Orbit',
+        line=dict(color='yellow', width=3)
+    )
+    
+    # Add launch site marker
+    x_site, y_site, z_site = EarthModel.lat_lon_to_cartesian(lat, lon, alt)
+    
+    # Offset marker outward
+    r_site = np.sqrt(x_site**2 + y_site**2 + z_site**2)
+    marker_offset = earth_radius * 0.15
+    
+    x_marker = x_site * (1 + marker_offset / r_site)
+    y_marker = y_site * (1 + marker_offset / r_site)
+    z_marker = z_site * (1 + marker_offset / r_site)
+    
+    fig.add_scatter3d(
+        x=[x_marker],
+        y=[y_marker],
+        z=[z_marker],
+        mode='markers',
+        name='Launch Site',
+        marker=dict(size=8, color='red')
+    )
+    
+    # Update layout
+    fig.update_layout(
+        title='Earth with Target Orbit',
+        scene=dict(
+            xaxis_title='X (m)',
+            yaxis_title='Y (m)',
+            zaxis_title='Z (m)',
+            aspectmode='data',
+            camera=dict(
+                eye=dict(x=1.5, y=1.5, z=1.5)
+            )
+        ),
+        height=600,
+        showlegend=True
+    )
+    
+    return fig
+
+
 # Main title
 st.markdown("# 🚀 Launch Calculator - Orbital Mechanics")
 st.markdown("Calculate delta-V requirements and visualize orbits around Earth")
@@ -265,94 +354,6 @@ with col2:
     """
     
     st.info(note_text)
-
-
-# ============ HELPER FUNCTIONS ============
-@st.cache_data
-def create_orbit_visualization(lat, lon, alt, target_alt_m, inclination):
-    """Create 3D visualization of Earth and orbit using Plotly."""
-    
-    # Earth surface
-    u = np.linspace(0, 2 * np.pi, 50)
-    v = np.linspace(0, np.pi, 25)
-    
-    earth_radius = EarthModel.EARTH_RADIUS
-    x_earth = earth_radius * np.outer(np.cos(u), np.sin(v))
-    y_earth = earth_radius * np.outer(np.sin(u), np.sin(v))
-    z_earth = earth_radius * np.outer(np.ones(np.size(u)), np.cos(v))
-    
-    fig = go.Figure()
-    
-    # Add Earth surface
-    fig.add_surface(
-        x=x_earth, y=y_earth, z=z_earth,
-        colorscale='Blues',
-        showscale=False,
-        opacity=0.7,
-        name='Earth'
-    )
-    
-    # Add target orbit
-    orbit_radius = earth_radius + target_alt_m
-    inclination_rad = np.radians(inclination)
-    
-    true_anomalies = np.linspace(0, 2*np.pi, 360)
-    orbit_points = []
-    
-    for nu in true_anomalies:
-        x_orb = orbit_radius * np.cos(nu)
-        y_orb = orbit_radius * np.sin(nu) * np.cos(inclination_rad)
-        z_orb = orbit_radius * np.sin(nu) * np.sin(inclination_rad)
-        orbit_points.append([x_orb, y_orb, z_orb])
-    
-    orbit_points = np.array(orbit_points)
-    
-    fig.add_scatter3d(
-        x=orbit_points[:, 0],
-        y=orbit_points[:, 1],
-        z=orbit_points[:, 2],
-        mode='lines',
-        name='Target Orbit',
-        line=dict(color='yellow', width=3)
-    )
-    
-    # Add launch site marker
-    x_site, y_site, z_site = EarthModel.lat_lon_to_cartesian(lat, lon, alt)
-    
-    # Offset marker outward
-    r_site = np.sqrt(x_site**2 + y_site**2 + z_site**2)
-    marker_offset = earth_radius * 0.15
-    
-    x_marker = x_site * (1 + marker_offset / r_site)
-    y_marker = y_site * (1 + marker_offset / r_site)
-    z_marker = z_site * (1 + marker_offset / r_site)
-    
-    fig.add_scatter3d(
-        x=[x_marker],
-        y=[y_marker],
-        z=[z_marker],
-        mode='markers',
-        name='Launch Site',
-        marker=dict(size=8, color='red')
-    )
-    
-    # Update layout
-    fig.update_layout(
-        title='Earth with Target Orbit',
-        scene=dict(
-            xaxis_title='X (m)',
-            yaxis_title='Y (m)',
-            zaxis_title='Z (m)',
-            aspectmode='data',
-            camera=dict(
-                eye=dict(x=1.5, y=1.5, z=1.5)
-            )
-        ),
-        height=600,
-        showlegend=True
-    )
-    
-    return fig
 
 
 # ============ SIDEBAR ============
